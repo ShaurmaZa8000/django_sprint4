@@ -1,45 +1,79 @@
-"""blogicum URL Configuration
+"""
+Главный маршрутизатор URL проекта blogicum.
 
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/3.2/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from other_app.views import Home
-    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
-Including another URLconf
-    1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
+Распределяет запросы между приложениями (admin, blog, pages, auth),
+настраивает регистрацию пользователей и кастомные страницы ошибок.
 """
 from django.contrib import admin
 from django.urls import include, path
 
-# ДОБАВЛЕНО СТУДЕНТОМ.
+# ==============================================================================
+# ИМПОРТЫ ДЛЯ РАСШИРЕННОГО ФУНКЦИОНАЛА
+# ==============================================================================
+# Настройки проекта (нужны для проверки режима DEBUG и путей к медиа)
 from django.conf import settings
+# Утилита для подключения отдачи статических/медиа файлов в режиме разработки
 from django.conf.urls.static import static
+# Стандартная форма Django для создания нового пользователя
 from django.contrib.auth.forms import UserCreationForm
+# Универсальное представление (Class-based View) для создания объектов в БД
 from django.views.generic.edit import CreateView
+# Функция для безопасного получения URL по имени (избегает проблем при загрузке конфигов)
 from django.urls import reverse_lazy
 
 urlpatterns = [
+    # Маршрут для доступа к административной панели Django
     path('admin/', admin.site.urls),
+
+    # Подключение маршрутов приложения 'blog'.
+    # Все запросы, не совпавшие с предыдущими, будут переданы в blog/urls.py
     path('', include('blog.urls')),
+
+    # Подключение маршрутов приложения 'pages'.
+    # Запросы, начинающиеся с /pages/, будут обработаны в pages/urls.py
     path('pages/', include('pages.urls')),
+
+    # Подключение встроенных маршрутов аутентификации Django (вход, выход, смена пароля).
+    # Будут доступны по адресам вида /auth/login/, /auth/logout/ и т.д.
     path('auth/', include('django.contrib.auth.urls')),
+
+    # ==============================================================================
+    # МАРШРУТ РЕГИСТРАЦИИ ПОЛЬЗОВАТЕЛЕЙ
+    # ==============================================================================
     path(
-        'auth/registration/', 
-        CreateView.as_view(
+        'auth/registration/',  # URL-адрес страницы регистрации
+        CreateView.as_view(    # Используем готовое классовое представление
+            # Шаблон, который будет отрисован для формы регистрации
             template_name='registration/registration_form.html',
+            # Форма, используемая для создания пользователя (стандартная форма Django)
             form_class=UserCreationForm,
+            # Куда перенаправить пользователя после успешной регистрации.
+            # reverse_lazy вычисляет URL только в момент использования, предотвращая ошибки импорта.
             success_url=reverse_lazy('blog:index'),
         ),
-        name='registration',
+        name='registration',   # Имя маршрута для использования в шаблонах {% url 'registration' %}
     ),
-] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT) 
+] 
 
-# ДОБАВЛЕННЫЕ СТУДЕНТОМ НАСТРОЙКИ.
+# ==============================================================================
+# НАСТРОЙКА ОТДАЧИ МЕДИАФАЙЛОВ
+# ==============================================================================
+# В режиме отладки (DEBUG=True) Django сам отдает загруженные файлы (картинки постов).
+# В реальном проекте (production) это делает веб-сервер (Nginx/Apache).
+# Мы добавляем правила маршрутизации для префикса MEDIA_URL к основному списку.
+urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+# ==============================================================================
+# КАСТОМНЫЕ ОБРАБОТЧИКИ ОШИБОК
+# ==============================================================================
+# Эти переменные переопределяют стандартное поведение Django при возникновении ошибок.
+# Вместо стандартных страниц будут вызываться наши функции из приложения pages.
+
+# Обработчик ошибки 404 (Страница не найдена)
 handler404 = 'pages.views.page_not_found'
+
+# Обработчик ошибки 403 (Доступ запрещен, например, при неверном CSRF токене)
 handler403 = 'pages.views.csrf_failure'
+
+# Обработчик ошибки 500 (Внутренняя ошибка сервера)
 handler500 = 'pages.views.server_error'
